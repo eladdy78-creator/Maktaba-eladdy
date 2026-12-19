@@ -22,7 +22,7 @@ jobs:
       - name: Create Android project
         run: |
           cp pubspec.yaml /tmp/pubspec.yaml
-          cp lib/main.dart /tmp/main.dart
+          cp main.dart /tmp/main.dart
           flutter create --platforms=android --org com.eladdy --project-name maktaba_aladdy .
           cp /tmp/pubspec.yaml pubspec.yaml
           cp /tmp/main.dart lib/main.dart
