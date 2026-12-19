@@ -75,7 +75,7 @@ class _AladdyAppState extends State<AladdyApp> {
   double get totalDebt=>customers.fold(0,(a,b)=>a+b.debt);
   double get cartTotal=>cart.entries.fold(0,(a,e){ final pr=products.firstWhere((x)=>x.id==e.key,orElse:()=>products[0]); return a+pr.price*e.value; });
 
-  void toast(String m)=>ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(m,direction:isFr?TextDirection.ltr:TextDirection.rtl)));
+  void toast(String m)=>ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(m,textDirection:isFr?TextDirection.ltr:TextDirection.rtl)));
 
   Future<void> checkout(bool isDebt) async {
     if(cart.isEmpty) return;
@@ -83,7 +83,7 @@ class _AladdyAppState extends State<AladdyApp> {
       if(customers.isEmpty){ toast(tr('أضف زبونا أولا','Ajoutez un client')); return; }
       Customer? chosen=customers[0];
       await showDialog(context:context,builder:(c)=>AlertDialog(title:Text(tr('اختر الزبون المدين','Choisir le client')),content:DropdownButton<Customer>(value:chosen,items:customers.map((x)=>DropdownMenuItem(value:x,child:Text(x.name))).toList(),onChanged:(v){chosen=v; (c as Element).markNeedsBuild();}),actions:[TextButton(onPressed:(){Navigator.pop(c);},child:Text(tr('تأكيد','Confirmer')))]));
-      if(chosen!=null){ chosen.debt+=cartTotal; }
+      if(chosen!=null){ chosen!.debt+=cartTotal; }
     } else {
       txs.insert(0,Tx(id:DateTime.now().toString(),type:'income',cat:tr('مبيعات','Ventes'),desc:tr('بيع من المتجر','Vente boutique'),amount:cartTotal,date:'2026-12-19'));
     }
