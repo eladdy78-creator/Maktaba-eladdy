@@ -1010,16 +1010,16 @@ class _ProductFormPageState extends State<ProductFormPage> {
     final url=x?.imageUrl;
     final hasUrl=url!=null&&url.isNotEmpty;
     final cats=<String>{...widget.categories,_cat}.toList();
-    const num=TextInputType.numberWithOptions(decimal:true);
+    const numKb=TextInputType.numberWithOptions(decimal:true);
     return Directionality(textDirection:widget.lang==0?TextDirection.rtl:TextDirection.ltr,child:Scaffold(
       backgroundColor:const Color(0xFFF4F7F6),
       appBar:AppBar(title:Text(x==null?t('منتج جديد','Nouveau produit','New product'):t('تعديل المنتج','Modifier le produit','Edit product'))),
       body:Form(key:_form,child:ListView(padding:const EdgeInsets.fromLTRB(14,14,14,24),children:[
         if(_error!=null) Container(width:double.infinity,margin:const EdgeInsets.only(bottom:14),padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:const Color(0xFFFFEBEE),borderRadius:BorderRadius.circular(12)),child:Row(children:[const Icon(Icons.error_outline,color:Color(0xFFE53935)),const SizedBox(width:8),Expanded(child:Text(_error!,style:const TextStyle(color:Color(0xFFB71C1C))))])),
         _card(t('صورة المنتج','Photo du produit','Product photo'),Icons.photo_camera_outlined,[
-          ClipRRect(borderRadius:BorderRadius.circular(16),child:Container(height:220,width:double.infinity,color:const Color(0xFFEFF3F2),child:_img!=null?Image.memory(_img!,fit:BoxFit.cover):(hasUrl?Image.network(url,fit:BoxFit.cover,errorBuilder:(c,e,s)=>_placeholder()):_placeholder()))),
+          ClipRRect(borderRadius:BorderRadius.circular(16),child:Container(height:220,width:double.infinity,color:const Color(0xFFEFF3F2),child:_img!=null?Image.memory(_img!,fit:BoxFit.cover):(hasUrl?Image.network(url!,fit:BoxFit.cover,errorBuilder:(c,e,s)=>_placeholder()):_placeholder()))),
           const SizedBox(height:10),
           Row(children:[
             Expanded(child:OutlinedButton.icon(onPressed:_busy?null:()=>_pick(ImageSource.camera),icon:const Icon(Icons.photo_camera),label:Text(t('التقاط صورة','Prendre une photo','Take photo')))),
             const SizedBox(width:10),
-            Expanded(child:OutlinedButton.icon(onPressed:_busy?null:()=>_pick(ImageSource.gallery),icon:
+            Expanded(child:OutlinedButton.icon(onPressed:_busy?null:()=>_pick(ImageSource.gallery),ic
