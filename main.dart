@@ -1,6 +1,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -92,7 +93,8 @@ class _AladdyAppState extends State<AladdyApp> {
   final navKey=GlobalKey<NavigatorState>(); final msgKey=GlobalKey<ScaffoldMessengerState>();
   BuildContext get ctx=>navKey.currentContext!;
   bool get loggedIn=>sb.auth.currentUser!=null;
-  bool get isStaff=>role=='manager'||role=='admin';
+  bool get isStaff=>role=='accountant'||role=='manager'||role=='admin';
+  bool get isManager=>role=='manager'||role=='admin';
   bool get isAdmin=>role=='admin';
   void _enqueue(Future<void> Function() f){ _dbChain=_dbChain.then((_)=>f()).catchError((_){}); }
 
@@ -109,8 +111,13 @@ class _AladdyAppState extends State<AladdyApp> {
     final u=sb.auth.currentUser;
     if(u==null){ role='guest'; userName=''; }
     else {
-      final r=await sb.from('profiles').select('role,full_name').eq('id',u.id).maybeSingle();
-      role=(r?['role'] as String?)??'customer'; userName=(r?['full_name'] as String?)??'';
+      Map<String,dynamic>? r;
+      try{ r=await sb.from('profiles').select('role,full_name,active').eq('id',u.id).maybeSingle(); }
+      catch(_){ r=await sb.from('profiles').select('role,full_name').eq('id',u.id).maybeSingle(); }
+      if(r!=null && r['active']==false){
+        await sb.auth.signOut(); role='guest'; userName='';
+        toast(tr('حسابك موقوف. تواصل مع الإدارة','Compte suspendu. Contactez l administration','Your account is suspended. Contact the administrators'));
+      } else { role=(r?['role'] as String?)??'customer'; userName=(r?['full_name'] as String?)??''; }
     }
     final p=await SharedPreferences.getInstance(); await p.setString('c_role',role);
   }
@@ -193,13 +200,13 @@ class _AladdyAppState extends State<AladdyApp> {
   Future<void> backupGmail() async { final summary='${tr('مكتبة العدي - نسخة احتياطية','Librairie Aladdy - Sauvegarde','Aladdy Library - Backup')}\n${tr('المنتجات','Produits','Products')}: ${products.length}\n${tr('الزبناء','Clients','Customers')}: ${customers.length}\n${tr('الديون','Dettes','Debts')}: $totalDebt\n${tr('المداخيل','Revenus','Income')}: $income\n${tr('المصاريف','Depenses','Expenses')}: $expense\n${tr('المنتجات','Produits','Products')}: ${products.map((e)=>'${pName(e)} - ${e.price}').join(', ')}\n${tr('الزبناء','Clients','Customers')}: ${customers.map((e)=>'${e.name} - ${e.debt}').join(', ')}'; final uri=Uri.parse('https://mail.google.com/mail/?view=cm&fs=1&to=${settings.gmail}&su=${Uri.encodeComponent(tr('نسخة احتياطية - مكتبة العدي','Sauvegarde - Librairie Aladdy','Backup - Aladdy Library'))}&body=${Uri.encodeComponent(summary)}'); if(await canLaunchUrl(uri)) await launchUrl(uri,mode:LaunchMode.externalApplication); else toast(tr('أدخل Gmail في المشرف العام أولا','Entrez Gmail dans Admin','Enter Gmail in Super Admin first')); }
 
   @override Widget build(BuildContext context){
-    final pages=<int>[0,if(isStaff)...[1,2],if(isAdmin)3];
+    final pages=<int>[0,if(isManager)1,if(isStaff)2,if(isAdmin)3];
     if(!pages.contains(tab)) tab=0;
     final navItems=[
-      BottomNavigationBarItem(icon:const Icon(Icons.store),label:tr('المتجر','Boutique','Store')),
-      BottomNavigationBarItem(icon:const Icon(Icons.inventory),label:tr('لوحة المدير','Admin','Manager')),
-      BottomNavigationBarItem(icon:const Icon(Icons.account_balance_wallet),label:tr('التسيير','Gestion','Management')),
-      BottomNavigationBarItem(icon:const Icon(Icons.settings),label:tr('المشرف العام','Super Admin','Super Admin')),
+      BottomNavigationBarItem(icon:const Icon(Icons.storefront_outlined),activeIcon:const Icon(Icons.storefront),label:tr('المتجر','Boutique','Store')),
+      BottomNavigationBarItem(icon:const Icon(Icons.inventory_2_outlined),activeIcon:const Icon(Icons.inventory_2),label:tr('لوحة المدير','Admin','Manager')),
+      BottomNavigationBarItem(icon:const Icon(Icons.receipt_long_outlined),activeIcon:const Icon(Icons.receipt_long),label:tr('التسيير','Gestion','Management')),
+      BottomNavigationBarItem(icon:const Icon(Icons.admin_panel_settings_outlined),activeIcon:const Icon(Icons.admin_panel_settings),label:tr('المشرف العام','Super Admin','Super Admin')),
     ];
     return Directionality(textDirection:lang==0?TextDirection.rtl:TextDirection.ltr, child: MaterialApp(
       debugShowCheckedModeBanner:false, navigatorKey:navKey, scaffoldMessengerKey:msgKey,
@@ -212,8 +219,6 @@ class _AladdyAppState extends State<AladdyApp> {
       home: Scaffold(
         appBar: AppBar(elevation:0,backgroundColor:settings.mainColor,foregroundColor:Colors.white,flexibleSpace:Container(decoration:BoxDecoration(gradient:LinearGradient(colors:[settings.mainColor,const Color(0xFF00B4DB)],begin:Alignment.centerRight,end:Alignment.centerLeft))),title:Row(children:[Text(settings.logoEmoji,style:const TextStyle(fontSize:26)),const SizedBox(width:8),Text(lang==0?settings.storeAr:(lang==1?settings.storeFr:settings.storeEn))]),actions:[
           TextButton(onPressed:(){setState(()=>lang=(lang+1)%3); _save();},child:Text(lang==0?'FR':(lang==1?'EN':'عربي'),style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold))),
-          if(isAdmin) IconButton(icon:const Icon(Icons.admin_panel_settings),tooltip:tr('المشرف العام','Super Admin','Super Admin'),onPressed:()=>_openAdmin()),
-          if(isStaff) IconButton(icon:const Icon(Icons.cloud_upload),tooltip:tr('نسخ احتياطي Gmail','Sauvegarde Gmail','Gmail backup'),onPressed:backupGmail),
           IconButton(icon:Icon(loggedIn?Icons.account_circle:Icons.login),tooltip:loggedIn?tr('حسابي','Mon compte','My account'):tr('تسجيل الدخول','Connexion','Sign in'),onPressed:loggedIn?_accountDialog:_authDialog),
         ]),
         body: tab==0?_store():(tab==1?_adminProducts():(tab==2?_manage():_adminSettings())),
@@ -276,7 +281,7 @@ class _AladdyAppState extends State<AladdyApp> {
   }
 
   Widget _categoryRow(){
-    final cats=['الكل','__deals__','__fav__',...settings.categories];
+    final cats=['الكل','__deals__','__fav__',...settings.categories.where((c)=>isStaff||products.any((p)=>p.available&&p.cat==c))];
     return SizedBox(height:96,child:ListView.builder(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:8),itemCount:cats.length,itemBuilder:(c,i){
       final k=cats[i]; final sel=filterCat==k;
       final emoji=k=='الكل'?'🏬':(k=='__deals__'?'🔥':(k=='__fav__'?'❤️':(settings.catIcons[k]??'🛍️')));
@@ -424,7 +429,78 @@ class _AladdyAppState extends State<AladdyApp> {
   }
   void _openCart(){ showModalBottomSheet(context:ctx,builder:(c)=>StatefulBuilder(builder:(c,setS)=>Padding(padding:const EdgeInsets.all(16),child:Column(mainAxisSize:MainAxisSize.min,children:[Text(tr('السلة','Panier','Cart'),style:const TextStyle(fontSize:20,fontWeight:FontWeight.bold)),...cart.entries.where((e)=>products.any((x)=>x.id==e.key)).map((e){ final p=products.firstWhere((x)=>x.id==e.key); return ListTile(title:Text(pName(p)),subtitle:Text('${p.price} x ${e.value}'),trailing:IconButton(icon:const Icon(Icons.delete),onPressed:(){setState(()=>cart.remove(e.key)); setS((){});}));}),Text('${tr('المجموع:','Total:','Total:')} ${_fmt(cartTotal)} $cur',style:const TextStyle(fontWeight:FontWeight.bold)),const SizedBox(height:8),Row(children:[Expanded(child:ElevatedButton(onPressed:(){Navigator.pop(c); checkout(false);},child:Text(isStaff?tr('دفع فوري','Paiement','Pay now'):tr('تأكيد الطلب - الدفع عند الاستلام','Confirmer - paiement a la livraison','Confirm order - cash on delivery')))),if(isStaff)...[const SizedBox(width:8),Expanded(child:ElevatedButton(onPressed:(){Navigator.pop(c); checkout(true);},child:Text(tr('دين على زبون','Dette client','Customer debt'))))]])])))); }
 
-  Widget _adminProducts(){ return ListView(padding:const EdgeInsets.all(12),children:[ElevatedButton.icon(onPressed:_addProduct,icon:const Icon(Icons.add),label:Text(tr('إضافة منتج جديد','Ajouter un produit','Add new product'))),...products.map((p)=>Card(child:ListTile(leading:SizedBox(width:52,height:52,child:_prodImage(p,52,26,radius:10)),title:Text(pName(p)),subtitle:Text('${catTr(p.cat)} • ${p.price} ${cur} • ${tr('مخزون:','Stock:','Stock:')} ${p.stock}'),trailing:Row(mainAxisSize:MainAxisSize.min,children:[IconButton(icon:const Icon(Icons.photo_camera_outlined),onPressed:()=>_pickAndUpload(p)),IconButton(icon:const Icon(Icons.edit),onPressed:()=>_editProduct(p)),IconButton(icon:const Icon(Icons.delete,color:Colors.red),onPressed:()=>_deleteProduct(p))]))))]); }
+  Widget _adminProducts(){
+    final low=products.where((p)=>p.stock>0&&p.stock<=5).length; final out=products.where((p)=>p.stock<=0).length;
+    return Column(children:[
+      Padding(padding:const EdgeInsets.fromLTRB(12,12,12,4),child:Row(children:[
+        _statChip(Icons.inventory_2_outlined,'${products.length}',tr('منتج','Produits','Products'),settings.mainColor),
+        const SizedBox(width:8),
+        _statChip(Icons.warning_amber_rounded,'$low',tr('مخزون منخفض','Stock bas','Low stock'),const Color(0xFFFB8C00)),
+        const SizedBox(width:8),
+        _statChip(Icons.remove_shopping_cart_outlined,'$out',tr('نفد','Epuise','Out'),const Color(0xFFE53935)),
+      ])),
+      Padding(padding:const EdgeInsets.fromLTRB(12,6,12,6),child:SizedBox(width:double.infinity,height:50,child:ElevatedButton.icon(onPressed:()=>_openProductForm(null),icon:const Icon(Icons.add_circle_outline),label:Text(tr('إضافة منتج جديد','Ajouter un produit','Add new product'),style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16)),style:ElevatedButton.styleFrom(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14)))))),
+      Expanded(child:products.isEmpty?Center(child:Text(tr('لا توجد منتجات بعد','Aucun produit','No products yet'))):RefreshIndicator(onRefresh:_refresh,child:ListView.builder(padding:const EdgeInsets.fromLTRB(12,4,12,16),itemCount:products.length,itemBuilder:(c,i)=>_adminTile(products[i])))),
+    ]);
+  }
+
+  Widget _statChip(IconData ic,String v,String l,Color c)=>Expanded(child:Container(padding:const EdgeInsets.symmetric(vertical:10,horizontal:6),decoration:BoxDecoration(color:c.withOpacity(0.1),borderRadius:BorderRadius.circular(14)),child:Column(children:[Icon(ic,color:c,size:22),const SizedBox(height:2),Text(v,style:TextStyle(fontWeight:FontWeight.bold,fontSize:18,color:c)),Text(l,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11.5,color:Colors.grey))])));
+
+  Widget _adminTile(Product p){
+    final sc=p.stock<=0?const Color(0xFFE53935):(p.stock<=5?const Color(0xFFFB8C00):const Color(0xFF2E7D32));
+    return Card(margin:const EdgeInsets.only(bottom:10),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16)),child:InkWell(borderRadius:BorderRadius.circular(16),onTap:()=>_openProductForm(p),child:Padding(padding:const EdgeInsets.all(10),child:Row(children:[
+      SizedBox(width:64,height:64,child:_prodImage(p,64,30,radius:12)),
+      const SizedBox(width:12),
+      Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(pName(p),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:15.5)),
+        const SizedBox(height:2),
+        Text('${catTr(p.cat)} • ${_fmt(p.price)} $cur',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.grey,fontSize:13)),
+        const SizedBox(height:5),
+        Wrap(spacing:6,runSpacing:4,children:[_pill('${tr('المخزون:','Stock:','Stock:')} ${p.stock}',sc),if(p.discountPct>0) _badge('-${p.discountPct}%')]),
+      ])),
+      Column(mainAxisSize:MainAxisSize.min,children:[
+        Switch(value:p.available,onChanged:(v)=>_setAvailable(p,v)),
+        Text(p.available?tr('معروض','Visible','Visible'):tr('مخفي','Masque','Hidden'),style:const TextStyle(fontSize:11,color:Colors.grey)),
+      ]),
+    ]))));
+  }
+
+  Future<void> _setAvailable(Product p,bool v) async {
+    try{ await sb.from('products').update({'available':v}).eq('id',p.id); setState(()=>p.available=v); await _cache(); }catch(e){ _err(e); }
+  }
+
+  Future<void> _openProductForm(Product? p) async {
+    final nav=navKey.currentState; if(nav==null) return;
+    final ok=await nav.push<bool>(MaterialPageRoute(builder:(c)=>ProductFormPage(product:p,categories:settings.categories,tr:tr,catTr:catTr,lang:lang,mainColor:settings.mainColor,accentColor:settings.accentColor,onSave:(d,img)=>_saveProductForm(p,d,img))));
+    if(ok==true) toast(tr('تم حفظ المنتج','Produit enregistre','Product saved'));
+  }
+
+  Future<String?> _saveProductForm(Product? p,Map<String,dynamic> data,Uint8List? img) async {
+    try{
+      String id; Map<String,dynamic> row;
+      if(p==null){
+        final icon=settings.catIcons[data['cat']]??'📦';
+        row=Map<String,dynamic>.from(await sb.from('products').insert({...data,'icon':icon}).select().single());
+        id=row['id'].toString();
+      } else {
+        row=Map<String,dynamic>.from(await sb.from('products').update(data).eq('id',p.id).select().single());
+        id=p.id;
+      }
+      if(img!=null){
+        final path='${id}_${DateTime.now().millisecondsSinceEpoch}.jpg';
+        await sb.storage.from('product-images').uploadBinary(path,img,fileOptions:const FileOptions(contentType:'image/jpeg'));
+        final url=sb.storage.from('product-images').getPublicUrl(path);
+        row=Map<String,dynamic>.from(await sb.from('products').update({'image_url':url}).eq('id',id).select().single());
+      }
+      final np=Product.fromDb(row);
+      setState((){ final i=products.indexWhere((x)=>x.id==np.id); if(i>=0) products[i]=np; else products.add(np); });
+      await _cache();
+      return null;
+    }catch(e){ return _errMsg(e); }
+  }
+
+  void _openTeam(){ navKey.currentState?.push(MaterialPageRoute(builder:(c)=>TeamPage(tr:tr,errText:_errMsg,lang:lang,mainColor:settings.mainColor,accentColor:settings.accentColor))); }
+  void _openAudit(){ navKey.currentState?.push(MaterialPageRoute(builder:(c)=>AuditPage(tr:tr,errText:_errMsg,lang:lang,mainColor:settings.mainColor))); }
   Future<void> _addProduct() async { var nAr='',nFr='',nEn='',cat=settings.categories.isEmpty?'عام':settings.categories.first,pr=''; await showDialog(context:ctx,builder:(c)=>AlertDialog(title:Text(tr('منتج جديد','Nouveau produit','New product')),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(decoration:InputDecoration(labelText:tr('الاسم بالعربية','Nom AR','Name in Arabic')),onChanged:(v)=>nAr=v),TextField(decoration:InputDecoration(labelText:tr('الاسم بالفرنسية','Nom FR','Name in French')),onChanged:(v)=>nFr=v),TextField(decoration:InputDecoration(labelText:tr('الاسم بالإنجليزية','Nom EN','Name in English')),onChanged:(v)=>nEn=v),DropdownButtonFormField<String>(value:cat,decoration:InputDecoration(labelText:tr('الصنف / المجال','Categorie','Category')),items:settings.categories.map((x)=>DropdownMenuItem(value:x,child:Text(catTr(x)))).toList(),onChanged:(v)=>cat=v??cat),TextField(decoration:InputDecoration(labelText:tr('السعر','Prix','Price')),keyboardType:TextInputType.number,onChanged:(v)=>pr=v)]),actions:[TextButton(onPressed:(){ if(nAr.isNotEmpty){ _insertProduct(nAr,nFr,nEn,cat,double.tryParse(pr)??0); } Navigator.pop(c);},child:Text(tr('حفظ','Enregistrer','Save')))])); }
   Future<void> _editProduct(Product p) async {
     final prC=TextEditingController(text:_fmt(p.price)), oldC=TextEditingController(text:p.oldPrice==null?'':_fmt(p.oldPrice!)), stC=TextEditingController(text:p.stock.toString()), dArC=TextEditingController(text:p.descAr), dFrC=TextEditingController(text:p.descFr);
@@ -509,6 +585,9 @@ class _AladdyAppState extends State<AladdyApp> {
     _field(tr('نص تذكير الدين إنجليزي','Message rappel EN','Debt reminder EN'),settings.reminderEn,(v)=>settings.reminderEn=v),
     _field(tr('ساعات العمل','Horaires','Opening hours'),settings.hours,(v)=>settings.hours=v),
     const SizedBox(height:8),
+    Card(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16)),child:ListTile(leading:Container(padding:const EdgeInsets.all(8),decoration:BoxDecoration(color:const Color(0xFF6A1B9A).withOpacity(0.12),shape:BoxShape.circle),child:const Icon(Icons.groups_2_outlined,color:Color(0xFF6A1B9A))),title:Text(tr('إدارة الفريق والصلاحيات','Equipe et permissions','Team and permissions'),style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text(tr('ترقية الحسابات وإيقافها: مشرف • مدير • مسيّر • عميل','Roles, promotion et suspension','Roles, promotion and suspension')),trailing:const Icon(Icons.arrow_forward_ios,size:16),onTap:_openTeam)),
+    Card(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16)),child:ListTile(leading:Container(padding:const EdgeInsets.all(8),decoration:BoxDecoration(color:const Color(0xFF455A64).withOpacity(0.12),shape:BoxShape.circle),child:const Icon(Icons.history,color:Color(0xFF455A64))),title:Text(tr('سجل العمليات','Journal d activite','Activity log'),style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text(tr('من فعل ماذا ومتى (أسعار، حذف، طلبات، حسابات)','Qui a fait quoi et quand','Who did what and when')),trailing:const Icon(Icons.arrow_forward_ios,size:16),onTap:_openAudit)),
+    Card(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16)),child:ListTile(leading:Container(padding:const EdgeInsets.all(8),decoration:BoxDecoration(color:const Color(0xFF0091EA).withOpacity(0.12),shape:BoxShape.circle),child:const Icon(Icons.mail_outline,color:Color(0xFF0091EA))),title:Text(tr('نسخة احتياطية عبر Gmail','Sauvegarde par Gmail','Gmail backup'),style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text(tr('إرسال ملخص البيانات إلى بريدك','Envoyer le resume a votre email','Email yourself a data summary')),trailing:const Icon(Icons.arrow_forward_ios,size:16),onTap:backupGmail)),
     Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:Colors.green.withOpacity(0.1),borderRadius:BorderRadius.circular(12)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('☁️ ${tr('متصل بقاعدة البيانات','Connecte a la base de donnees','Connected to the database')}',style:const TextStyle(fontWeight:FontWeight.bold)),Text(tr('البيانات محفوظة في السحابة ومتزامنة بين كل الأجهزة. عند انقطاع الإنترنت يعرض التطبيق آخر نسخة محفوظة.','Les donnees sont synchronisees dans le cloud.','Data is stored in the cloud and synced across devices. When offline the app shows the last saved copy.'))])),
     const SizedBox(height:8),
     Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:Colors.orange.withOpacity(0.1),borderRadius:BorderRadius.circular(12)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('▶️ ${tr('النشر على Google Play','Publication Google Play','Publish on Google Play')}',style:const TextStyle(fontWeight:FontWeight.bold)),Text(tr('1- اسم التطبيق ✅  2- الشعار ✅  3- الوصف  4- لقطات شاشة  5- سياسة الخصوصية  6- بريد الدعم','1- Nom ✅ 2- Logo ✅ 3- Description 4- Captures 5- Confidentialite 6- Support','1- App name 2- Logo 3- Description 4- Screenshots 5- Privacy policy 6- Support email'))])),
@@ -534,7 +613,7 @@ class _AladdyAppState extends State<AladdyApp> {
     );
   }
   Widget _field(String label,String init,Function(String) onCh)=>Padding(padding:const EdgeInsets.only(bottom:10),child:TextFormField(initialValue:init,decoration:InputDecoration(labelText:label,border:OutlineInputBorder(borderRadius:BorderRadius.circular(12))),onChanged:onCh));
-  void renameCat(int i,String v){ v=v.trim(); if(v.isEmpty||settings.categories[i]==v) return; final old=settings.categories[i]; settings.categories[i]=v; for(final p in products) if(p.cat==old) p.cat=v; if(settings.catIcons.containsKey(old)) settings.catIcons[v]=settings.catIcons.remove(old)!; if(filterCat==old) filterCat=v; if(isStaff) _enqueue(() async { await sb.from('products').update({'cat':v}).eq('cat',old); }); _save(); }
+  void renameCat(int i,String v){ v=v.trim(); if(v.isEmpty||settings.categories[i]==v) return; final old=settings.categories[i]; settings.categories[i]=v; for(final p in products) if(p.cat==old) p.cat=v; if(settings.catIcons.containsKey(old)) settings.catIcons[v]=settings.catIcons.remove(old)!; if(filterCat==old) filterCat=v; if(isManager) _enqueue(() async { await sb.from('products').update({'cat':v}).eq('cat',old); }); _save(); }
   void addCat(){ setState(()=>settings.categories.add('${tr('مجال جديد','Nouvelle categorie','New category')} ${settings.categories.length+1}')); _save(); }
   void deleteCat(int i){ if(settings.categories.length<=1) return; setState(()=>settings.categories.removeAt(i)); _save(); }
   Future<void> openLink(String u) async { u=u.trim(); if(u.isEmpty){ toast(tr('أضف الرابط أولا في المشرف العام','Ajoutez le lien','Add the link first in Super Admin')); return; } if(!u.startsWith('http')) u='https://'+u; final uri=Uri.parse(u); if(await canLaunchUrl(uri)) await launchUrl(uri,mode:LaunchMode.externalApplication); }
@@ -576,7 +655,7 @@ class _AladdyAppState extends State<AladdyApp> {
 
   void _accountDialog(){
     final u=sb.auth.currentUser;
-    final rl={'admin':tr('مشرف عام','Super Admin','Super Admin'),'manager':tr('مدير','Gerant','Manager'),'customer':tr('عميل','Client','Customer')}[role]??role;
+    final rl={'admin':tr('مشرف عام','Super Admin','Super Admin'),'manager':tr('مدير','Gerant','Manager'),'accountant':tr('مسيّر','Gestionnaire','Operator'),'customer':tr('عميل','Client','Customer')}[role]??role;
     showDialog(context:ctx,builder:(c)=>AlertDialog(
       title:Text(userName.isEmpty?(u?.email??''):userName),
       content:Text('${u?.email??''}\n$rl'),
@@ -698,7 +777,22 @@ class _AladdyAppState extends State<AladdyApp> {
     final st=(o['status'] as String?)??'new';
     final pay={'cod':tr('عند الاستلام','A la livraison','Cash on delivery'),'cash':tr('نقدا','Especes','Cash'),'debt':tr('دين','Dette','Debt')}[o['payment_method']]??'';
     final date=(o['created_at'] as String?)?.substring(0,10)??'';
-    return Card(child:ListTile(isThreeLine:true,title:Text('${(o['total'] as num).toStringAsFixed(0)} $cur • ${_statusTr(st)}'),subtitle:Text('$date • $pay\n$items\n${o['note']??''}'),trailing:PopupMenuButton<String>(icon:const Icon(Icons.edit_note),onSelected:(s)=>_setOrderStatus(o,s),itemBuilder:(c)=>_statuses.map((s)=>PopupMenuItem(value:s,child:Text(_statusTr(s)))).toList())));
+    final note=(o['note'] as String?)??'';
+    final col=_statusColor(st);
+    return Card(margin:const EdgeInsets.only(bottom:10),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16)),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Row(children:[
+        Container(padding:const EdgeInsets.all(8),decoration:BoxDecoration(color:col.withOpacity(0.12),shape:BoxShape.circle),child:Icon(_statusIcon(st),color:col,size:22)),
+        const SizedBox(width:10),
+        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text('${_fmt((o['total'] as num).toDouble())} $cur',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
+          Text('$date • $pay',style:const TextStyle(color:Colors.grey,fontSize:12.5)),
+        ])),
+        _pill(_statusTr(st),col),
+        PopupMenuButton<String>(tooltip:tr('تغيير الحالة','Changer le statut','Change status'),icon:const Icon(Icons.more_vert),onSelected:(s)=>_setOrderStatus(o,s),itemBuilder:(c)=>_statuses.map((s)=>PopupMenuItem(value:s,child:Row(children:[Icon(_statusIcon(s),color:_statusColor(s),size:20),const SizedBox(width:8),Text(_statusTr(s))]))).toList()),
+      ]),
+      if(items.isNotEmpty) Padding(padding:const EdgeInsets.only(top:8),child:Text('🛒 $items',style:const TextStyle(fontSize:13.5))),
+      if(note.isNotEmpty) Padding(padding:const EdgeInsets.only(top:4),child:Text('📍 $note',style:const TextStyle(fontSize:13,color:Colors.black54))),
+    ])));
   }
   Future<void> _setOrderStatus(Map<String,dynamic> o,String s) async {
     try{ await sb.from('orders').update({'status':s}).eq('id',o['id']); setState(()=>o['status']=s); }catch(e){ _err(e); }
@@ -823,3 +917,109 @@ class _Banner {
   final VoidCallback onTap;
   _Banner(this.c1,this.c2,this.title,this.sub,this.onTap);
 }
+
+// ============================================================
+// صفحة إضافة / تعديل منتج (صفحة كاملة)
+// ============================================================
+class ProductFormPage extends StatefulWidget {
+  final Product? product;
+  final List<String> categories;
+  final String Function(String,String,[String?]) tr;
+  final String Function(String) catTr;
+  final int lang;
+  final Color mainColor, accentColor;
+  final Future<String?> Function(Map<String,dynamic> data, Uint8List? image) onSave;
+  const ProductFormPage({super.key,this.product,required this.categories,required this.tr,required this.catTr,required this.lang,required this.mainColor,required this.accentColor,required this.onSave});
+  @override State<ProductFormPage> createState()=>_ProductFormPageState();
+}
+
+class _ProductFormPageState extends State<ProductFormPage> {
+  final _form=GlobalKey<FormState>();
+  late final TextEditingController _nAr, _nFr, _nEn, _price, _old, _stock, _dAr, _dFr, _dEn;
+  late String _cat; late bool _available;
+  Uint8List? _img; bool _busy=false; String? _error;
+  String t(String ar,String fr,[String? en])=>widget.tr(ar,fr,en);
+  String _f(double v)=>v==v.roundToDouble()?v.toStringAsFixed(0):v.toStringAsFixed(2);
+
+  @override void initState(){
+    super.initState();
+    final x=widget.product; final op=x?.oldPrice;
+    _nAr=TextEditingController(text:x?.nameAr??''); _nFr=TextEditingController(text:x?.nameFr??''); _nEn=TextEditingController(text:x?.nameEn??'');
+    _price=TextEditingController(text:x==null?'':_f(x.price)); _old=TextEditingController(text:op==null?'':_f(op)); _stock=TextEditingController(text:x==null?'20':x.stock.toString());
+    _dAr=TextEditingController(text:x?.descAr??''); _dFr=TextEditingController(text:x?.descFr??''); _dEn=TextEditingController(text:x?.descEn??'');
+    _cat=(x!=null&&x.cat.isNotEmpty)?x.cat:(widget.categories.isNotEmpty?widget.categories.first:'عام');
+    _available=x?.available??true;
+  }
+  @override void dispose(){
+    for(final c in [_nAr,_nFr,_nEn,_price,_old,_stock,_dAr,_dFr,_dEn]) c.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pick(ImageSource s) async {
+    try{
+      final x=await ImagePicker().pickImage(source:s,maxWidth:1200,maxHeight:1200,imageQuality:82);
+      if(x==null) return;
+      final b=await x.readAsBytes();
+      if(mounted) setState(()=>_img=b);
+    }catch(e){ if(mounted) setState(()=>_error='$e'); }
+  }
+
+  Future<void> _save() async {
+    if(!(_form.currentState?.validate()??false)){ setState(()=>_error=t('تحقق من الحقول المحددة بالأحمر','Verifiez les champs en rouge','Check the fields marked in red')); return; }
+    setState((){ _busy=true; _error=null; });
+    final nameAr=_nAr.text.trim();
+    final data=<String,dynamic>{
+      'name_ar':nameAr,
+      'name_fr':_nFr.text.trim().isEmpty?nameAr:_nFr.text.trim(),
+      'name_en':_nEn.text.trim(),
+      'cat':_cat,
+      'price':double.parse(_price.text.replaceAll(',','.')),
+      'old_price':double.tryParse(_old.text.replaceAll(',','.')),
+      'stock':int.tryParse(_stock.text.trim())??0,
+      'available':_available,
+      'desc_ar':_dAr.text.trim(),
+      'desc_fr':_dFr.text.trim(),
+      'desc_en':_dEn.text.trim(),
+    };
+    final err=await widget.onSave(data,_img);
+    if(!mounted) return;
+    if(err==null){ Navigator.pop(context,true); } else { setState((){ _busy=false; _error=err; }); }
+  }
+
+  InputDecoration _deco(String label,IconData icon){
+    OutlineInputBorder b(Color c,double w)=>OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:w==0?BorderSide.none:BorderSide(color:c,width:w));
+    return InputDecoration(labelText:label,prefixIcon:Icon(icon,color:widget.mainColor),filled:true,fillColor:const Color(0xFFF4F7F6),contentPadding:const EdgeInsets.symmetric(vertical:16,horizontal:12),border:b(Colors.transparent,0),enabledBorder:b(Colors.transparent,0),focusedBorder:b(widget.mainColor,1.6),errorBorder:b(const Color(0xFFE53935),1),focusedErrorBorder:b(const Color(0xFFE53935),1.6));
+  }
+
+  Widget _card(String title,IconData icon,List<Widget> children)=>Container(margin:const EdgeInsets.only(bottom:14),padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(18),boxShadow:const [BoxShadow(color:Color(0x14000000),blurRadius:12,offset:Offset(0,4))]),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    Row(children:[Icon(icon,color:widget.mainColor),const SizedBox(width:8),Text(title,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16))]),
+    const SizedBox(height:14),
+    ...children,
+  ]));
+
+  Widget _tf(TextEditingController c,String label,IconData ic,{bool req=false,TextInputType? kb,int lines=1,String? Function(String?)? validator,TextDirection? dir}){
+    String? Function(String?)? v=validator;
+    if(v==null&&req){ v=(String? s)=>(s==null||s.trim().isEmpty)?t('هذا الحقل مطلوب','Champ obligatoire','Required'):null; }
+    return Padding(padding:const EdgeInsets.only(bottom:12),child:TextFormField(controller:c,keyboardType:kb,maxLines:lines,textDirection:dir,decoration:_deco(label,ic),validator:v));
+  }
+
+  Widget _placeholder()=>Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.add_photo_alternate_outlined,size:56,color:widget.mainColor.withOpacity(0.6)),const SizedBox(height:6),Text(t('أضف صورة للمنتج','Ajoutez une photo','Add a product photo'),style:const TextStyle(color:Colors.grey))]));
+
+  @override Widget build(BuildContext context){
+    final x=widget.product;
+    final url=x?.imageUrl;
+    final hasUrl=url!=null&&url.isNotEmpty;
+    final cats=<String>{...widget.categories,_cat}.toList();
+    const num=TextInputType.numberWithOptions(decimal:true);
+    return Directionality(textDirection:widget.lang==0?TextDirection.rtl:TextDirection.ltr,child:Scaffold(
+      backgroundColor:const Color(0xFFF4F7F6),
+      appBar:AppBar(title:Text(x==null?t('منتج جديد','Nouveau produit','New product'):t('تعديل المنتج','Modifier le produit','Edit product'))),
+      body:Form(key:_form,child:ListView(padding:const EdgeInsets.fromLTRB(14,14,14,24),children:[
+        if(_error!=null) Container(width:double.infinity,margin:const EdgeInsets.only(bottom:14),padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:const Color(0xFFFFEBEE),borderRadius:BorderRadius.circular(12)),child:Row(children:[const Icon(Icons.error_outline,color:Color(0xFFE53935)),const SizedBox(width:8),Expanded(child:Text(_error!,style:const TextStyle(color:Color(0xFFB71C1C))))])),
+        _card(t('صورة المنتج','Photo du produit','Product photo'),Icons.photo_camera_outlined,[
+          ClipRRect(borderRadius:BorderRadius.circular(16),child:Container(height:220,width:double.infinity,color:const Color(0xFFEFF3F2),child:_img!=null?Image.memory(_img!,fit:BoxFit.cover):(hasUrl?Image.network(url,fit:BoxFit.cover,errorBuilder:(c,e,s)=>_placeholder()):_placeholder()))),
+          const SizedBox(height:10),
+          Row(children:[
+            Expanded(child:OutlinedButton.icon(onPressed:_busy?null:()=>_pick(ImageSource.camera),icon:const Icon(Icons.photo_camera),label:Text(t('التقاط صورة','Prendre une photo','Take photo')))),
+            const SizedBox(width:10),
+            Expanded(child:OutlinedButton.icon(onPressed:_busy?null:()=>_pick(ImageSource.gallery),icon:
