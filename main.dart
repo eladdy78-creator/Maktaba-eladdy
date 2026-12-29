@@ -21,13 +21,8 @@ SupabaseClient get sb => Supabase.instance.client;
 
 // دالة لتغيير المتجر الحالي وحقن ترويسة x-store-id في كل طلبات Supabase
 void applyStoreHeader(String? storeId) {
-  activeStoreId = (storeId == null || storeId.isEmpty) ? null : storeId;
-  final h = sb.rest.headers;
-  if (activeStoreId != null) {
-    h['x-store-id'] = activeStoreId!;
-  } else {
-    h.remove('x-store-id');
-  }
+  StoreService().setActiveStore(storeId);
+  activeStoreId = StoreService.activeStoreId;
 }
 
 // ============================================================
