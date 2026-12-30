@@ -47,3 +47,7 @@ jobs:
         with:
           name: maktaba-aladdy-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+                - name: App icon and name
+        run: |
+          dart run flutter_launcher_icons
+          sed -i 's/android:label="[^"]*"/android:label="SellOra"/' android/app/src/main/AndroidManifest.xml
