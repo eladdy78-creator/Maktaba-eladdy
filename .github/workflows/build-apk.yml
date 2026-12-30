@@ -1,53 +1,51 @@
 name: Build APK
 
 on:
-  push:
-    branches: [ main ]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - name: Setup Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: subosito/flutter-action@v2
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.22.0'
           channel: stable
           cache: true
 
-      - name: Create Android project
+      - name: Create Flutter project
         run: |
+          cp main.dart /tmp/main.dart
           cp pubspec.yaml /tmp/pubspec.yaml
-          flutter create --platforms=android --org com.aladdy --project-name maktaba_aladdy .
+          if [ -f assets/icon.png ]; then cp assets/icon.png /tmp/icon.png; fi
+          flutter create --org com.sellora --project-name sellora .
+          cp /tmp/main.dart lib/main.dart
           cp /tmp/pubspec.yaml pubspec.yaml
-          mkdir -p lib
-          cp main.dart lib/main.dart
-
-      - name: Android manifest (internet permission and app name)
-        run: |
-          f=android/app/src/main/AndroidManifest.xml
-          grep -q "permission.INTERNET" "$f" || sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' "$f"
-          sed -i 's#android:label="[^"]*"#android:label="مكتبة العدي"#' "$f"
-          grep -n "INTERNET\|android:label" "$f"
+          mkdir -p assets
+          if [ -f /tmp/icon.png ]; then cp /tmp/icon.png assets/icon.png; fi
 
       - name: Get packages
         run: flutter pub get
 
-      - name: Build release APK
+      - name: App icon and name
+        run: |
+          if [ -f assets/icon.png ]; then dart run flutter_launcher_icons; fi
+          sed -i 's/android:label="[^"]*"/android:label="SellOra"/' android/app/src/main/AndroidManifest.xml
+
+      - name: Build APK
         run: flutter build apk --release
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
-          name: maktaba-aladdy-apk
+          name: SellOra-APK
           path: build/app/outputs/flutter-apk/app-release.apk
-                - name: App icon and name
-        run: |
-          dart run flutter_launcher_icons
-          sed -i 's/android:label="[^"]*"/android:label="SellOra"/' android/app/src/main/AndroidManifest.xml
